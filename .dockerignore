@@ -1,0 +1,11 @@
+*
+!Dockerfile.molstar
+!requirements-molstar.txt
+!emdb.molstar_make_image_movie.py
+!molstar-renderer/
+molstar-renderer/*
+!molstar-renderer/package.json
+!molstar-renderer/package-lock.json
+!molstar-renderer/viewer.js
+!molstar-renderer/framing.js
+!molstar-renderer/render.mjs

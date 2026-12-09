@@ -1,0 +1,12 @@
+name: emdb-molstar
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.12
+  - numpy>=1.23,<3
+  - mrcfile>=1.4,<2
+  - psutil>=5.9,<8
+  - nodejs=22
+  # GPL builds include libx264, required for MP4 and MOV output.
+  - ffmpeg>=7,<9=gpl_*

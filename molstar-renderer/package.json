@@ -1,0 +1,17 @@
+{
+  "name": "emdb-molstar-renderer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local headless Mol* backend for EMDB images and movies",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "install-browser": "playwright install chromium"
+  },
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "molstar": "4.18.0",
+    "playwright": "1.58.2"
+  }
+}

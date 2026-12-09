@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.venv*/
+node_modules/
+molstar-renderer/dist/
+test-output/
+*.sif
+molstar-*.out
+molstar-*.err
+
+# Local scientific inputs, generated renders, and macOS metadata
+data/
+results/
+.DS_Store
