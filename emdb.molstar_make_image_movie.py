@@ -160,7 +160,8 @@ def compute_contour(path, method):
 
 def parser():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.ArgumentDefaultsHelpFormatter)
-    p.add_argument('--mrc', required=True)
+    p.add_argument('--mrc', required=True, metavar='MAP',
+                   help='MRC/CCP4 map; .map/.mrc and gzip-compressed .map.gz/.mrc.gz are accepted')
     p.add_argument('--model')
     p.add_argument('--auto-contour', '--auto_contour', choices=['rmsd', 'p99', 'hybrid', '3sig', '6sig', '9sig', 'abs30', 'MIT'], default='6sig')
     p.add_argument('--contour', type=finite)

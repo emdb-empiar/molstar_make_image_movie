@@ -159,8 +159,9 @@ python emdb.molstar_make_image_movie.py --mrc map.mrc --format both --script-onl
 
 `--auto-contour` (also `--auto_contour`) supports `rmsd`, `p99`, `hybrid`,
 `3sig`, `6sig`, `9sig`, and `abs30`, using the same NumPy formulas as the original.
-An explicit `--contour` takes precedence. Gzip maps and PDB/mmCIF models are read
-without creating, overwriting, or deleting uncompressed files beside the inputs.
+An explicit `--contour` takes precedence. Gzip-compressed `*.map.gz` and
+`*.mrc.gz` maps, plus PDB/mmCIF models, are read without creating, overwriting,
+or deleting uncompressed files beside the inputs.
 The first model/frame in a structure is used, without expanding biological assemblies.
 
 Palettes: `kelly`, `blue`, `emdb`, `rainbow`, `rainbowr`, `sunrise`, `chain`.
@@ -384,6 +385,16 @@ immutable version tag on the HPC system into shared project storage:
 apptainer pull emdb-molstar-v1.0.0.sif \
   oras://ghcr.io/emdb-empiar/molstar_make_image_movie:v1.0.0
 ```
+
+The workflow also advances the mutable `latest` tag for convenience:
+
+```sh
+apptainer pull emdb-molstar-latest.sif \
+  oras://ghcr.io/emdb-empiar/molstar_make_image_movie:latest
+```
+
+Use a version tag for recorded or production analyses; `latest` can change
+whenever a newer version tag is published.
 
 For a private GHCR package, authenticate first using a GitHub personal access
 token with `read:packages`:

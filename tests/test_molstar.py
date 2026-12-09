@@ -38,7 +38,10 @@ class RendererTests(unittest.TestCase):
         with mrcfile.new(self.map) as m:
             m.set_data(self.data)
             m.voxel_size = 1
-        self.gzmap = self.folder / 'emd_fixture.mrc.gz'
+        # The distributed EMDB filename form is .map.gz (not just .mrc.gz).
+        # Keep this exact extension in the regression fixture so both contour
+        # selection and the renderer recipe exercise the documented input form.
+        self.gzmap = self.folder / 'emd_fixture.map.gz'
         with gzip.open(self.gzmap, 'wb') as f:
             f.write(self.map.read_bytes())
 
