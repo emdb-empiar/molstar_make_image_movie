@@ -21,6 +21,9 @@ jobs:
       - name: Install Apptainer
         run: |
           sudo apt-get update
+          sudo apt-get install --yes software-properties-common
+          sudo add-apt-repository --yes ppa:apptainer/ppa
+          sudo apt-get update
           sudo apt-get install --yes apptainer
           apptainer version
 
@@ -28,7 +31,7 @@ jobs:
         run: sudo apptainer build emdb-molstar.sif Singularity.molstar.def
 
       - name: Run container smoke test
-        run: apptainer test --cleanenv emdb-molstar.sif
+        run: sudo apptainer test --cleanenv emdb-molstar.sif
 
       - name: Push SIF to GitHub Container Registry
         env:
