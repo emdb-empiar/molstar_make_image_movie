@@ -1,0 +1,50 @@
+name: Publish Apptainer image to GHCR
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-test-and-push:
+    name: Build, test, and push SIF
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Apptainer
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes apptainer
+          apptainer version
+
+      - name: Build SIF
+        run: sudo apptainer build emdb-molstar.sif Singularity.molstar.def
+
+      - name: Run container smoke test
+        run: apptainer test --cleanenv emdb-molstar.sif
+
+      - name: Push SIF to GitHub Container Registry
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          IMAGE: oras://ghcr.io/${{ github.repository }}:${{ github.ref_name }}
+        run: |
+          printf '%s' "$GH_TOKEN" | apptainer registry login \
+            --username "$GITHUB_ACTOR" --password-stdin oras://ghcr.io
+          apptainer push \
+            --annotation "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            --annotation "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --annotation "org.opencontainers.image.version=${TAG}" \
+            emdb-molstar.sif "$IMAGE"
+          {
+            echo '### Published Apptainer image'
+            echo
+            echo "\`$IMAGE\`"
+          } >> "$GITHUB_STEP_SUMMARY"

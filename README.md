@@ -361,6 +361,41 @@ apptainer test --cleanenv emdb-molstar.sif
 Do not build or run a render on a login node unless your site's policy permits it.
 Perform runtime tests in an interactive allocation or batch job.
 
+### Automated releases
+
+GitHub Actions validates the Apptainer definition on pull requests and changes to
+the container inputs on `main`; see `.github/workflows/apptainer-ci.yml`. It
+builds a SIF, executes the definition's smoke test, and reports its SHA-256
+digest without retaining the generated image.
+
+To publish a production image, tag the intended source commit with a version
+beginning with `v` and push the tag:
+
+```sh
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+The publish workflow builds and smoke-tests a fresh image, then pushes it to
+the GitHub Container Registry (GHCR) as an Apptainer ORAS artifact. Pull the
+immutable version tag on the HPC system into shared project storage:
+
+```sh
+apptainer pull emdb-molstar-v1.0.0.sif \
+  oras://ghcr.io/emdb-empiar/molstar_make_image_movie:v1.0.0
+```
+
+For a private GHCR package, authenticate first using a GitHub personal access
+token with `read:packages`:
+
+```sh
+apptainer registry login --username YOUR_GITHUB_USERNAME oras://ghcr.io
+```
+
+The generated SIF is deliberately not committed to Git: it is a large binary
+published as an immutable registry artifact for the source tag. The package can
+be made public in its GitHub Packages settings if anonymous pulls are desired.
+
 ### Submit a batch job
 
 The supplied job script defaults to one task, four CPUs, 8 GiB RAM, and one hour.

@@ -1,0 +1,47 @@
+name: Apptainer image CI
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/apptainer-ci.yml'
+      - 'Singularity.molstar.def'
+      - 'requirements-molstar.txt'
+      - 'emdb.molstar_make_image_movie.py'
+      - 'molstar-renderer/**'
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/apptainer-ci.yml'
+      - 'Singularity.molstar.def'
+      - 'requirements-molstar.txt'
+      - 'emdb.molstar_make_image_movie.py'
+      - 'molstar-renderer/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build and test SIF
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Apptainer
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes apptainer
+          apptainer version
+
+      - name: Build SIF
+        run: sudo apptainer build emdb-molstar.sif Singularity.molstar.def
+
+      - name: Run container smoke test
+        run: apptainer test --cleanenv emdb-molstar.sif
+
+      - name: Report image digest
+        run: sha256sum emdb-molstar.sif
