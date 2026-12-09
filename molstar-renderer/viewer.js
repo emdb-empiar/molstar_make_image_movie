@@ -85,7 +85,8 @@ window.emdbReady = (async () => {
     window.plugin = plugin;
     const canvas = plugin.canvas3d;
     canvas.setProps({
-        camera: { mode: 'orthographic' },
+        // Keep late scene commits from replacing the fitted camera during capture.
+        camera: { mode: 'orthographic', manualReset: true },
         renderer: { backgroundColor: cssColour(cfg.background), ambientIntensity: 0.6 },
         transparentBackground: cfg.transparent,
         postprocessing: {
