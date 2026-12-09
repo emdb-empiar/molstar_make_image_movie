@@ -91,6 +91,30 @@ class RendererTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             renderer.chain_colours('A:red A:blue')
 
+    def test_preview_routes_without_rendering_or_changing_saved_recipe(self):
+        for flags, mode in [(['--preview'], '--session'), (['--preview', 'browser'], '--open-browser')]:
+            with self.subTest(flags=flags):
+                p = renderer.parser()
+                args = p.parse_args(['--mrc', str(self.map), '--outdir', str(self.folder),
+                                     '--contour', '0.2', '--format', 'both', *flags])
+                with patch.object(renderer.subprocess, 'run') as launch, redirect_stdout(StringIO()):
+                    renderer.run(args, p)
+                self.assertEqual(launch.call_count, 2)
+                for call in launch.call_args_list:
+                    self.assertEqual(call.args[0][-1], mode)
+                    recipe = json.loads(Path(call.args[0][-2]).read_text())
+                    self.assertNotIn('sessionOnly', recipe)
+                    self.assertEqual(recipe['contour'], 0.2)
+                summary = (self.folder/'emd_fixture_molstar_summary.txt').read_text()
+                self.assertIn('Previewed (not rendered)', summary)
+                self.assertNotIn('Created:', summary)
+                self.assertFalse(list(self.folder.glob('*.png')))
+                self.assertFalse(list(self.folder.glob('*.mov')))
+
+    def test_preview_rejects_script_only(self):
+        result = self.run_cli('--preview', '--script-only', success=False)
+        self.assertIn('--preview cannot be combined with --script-only', result.stderr)
+
     def test_memory_report_includes_children_and_grandchildren(self):
         import psutil
         # Commit real RAM in two generations of child processes, keeping both

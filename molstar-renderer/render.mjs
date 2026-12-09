@@ -36,10 +36,11 @@ function validate(cfg) {
 
 async function main() {
     if (Number(process.versions.node.split('.')[0]) < 22) throw new Error('Node.js 22 or newer is required. Use --node /path/to/node.');
-    if (!process.argv[2]) throw new Error('Usage: node molstar-renderer/render.mjs SCENE.json [--session | --serve]');
+    if (!process.argv[2]) throw new Error('Usage: node molstar-renderer/render.mjs SCENE.json [--session | --serve | --open-browser]');
     const cfg = JSON.parse(await readFile(resolve(process.argv[2]), 'utf8'));
     validate(cfg);
-    const serve = process.argv.includes('--serve');
+    const openBrowser = process.argv.includes('--open-browser');
+    const serve = process.argv.includes('--serve') || openBrowser;
     const session = cfg.sessionOnly || process.argv.includes('--session') || serve;
     if (!session && cfg.kind === 'movie') {
         const probe = spawn(cfg.ffmpeg || 'ffmpeg', ['-version'], { stdio: 'ignore' });
@@ -76,6 +77,17 @@ async function main() {
     try {
         if (serve) {
             console.log(`Interactive scene: ${url}\nOpen locally, or use SSH port forwarding. Ctrl-C stops the server.`);
+            if (openBrowser) {
+                const command = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'rundll32' : 'xdg-open';
+                const args = process.platform === 'win32' ? ['url.dll,FileProtocolHandler', url] : [url];
+                try {
+                    const opener = spawn(command, args, { stdio: 'ignore' });
+                    const [code] = await once(opener, 'exit');
+                    if (code !== 0) throw new Error(`${command} exited with code ${code}`);
+                } catch (error) {
+                    console.error(`Could not open the default browser: ${error.message}. Open the URL above manually.`);
+                }
+            }
             await once(server, 'close'); return;
         }
         const flags = [];

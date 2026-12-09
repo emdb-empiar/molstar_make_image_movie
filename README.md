@@ -143,7 +143,13 @@ python emdb.molstar_make_image_movie.py --mrc map.mrc --model model.pdb \
 python emdb.molstar_make_image_movie.py --mrc map.mrc \
   --format movie --movie-format apng --quality web2
 
-# Fast preview before a large render
+# Interactive preview in Chromium, without rendering an image or movie
+python emdb.molstar_make_image_movie.py --mrc map.mrc --preview
+
+# Open the preview in your default local browser instead
+python emdb.molstar_make_image_movie.py --mrc map.mrc --preview browser
+
+# Small test render before a large render
 python emdb.molstar_make_image_movie.py --mrc map.mrc --format both \
   --width 256 --height 256 --supersample 1 --frames 36 --fps 12
 
@@ -164,6 +170,20 @@ chain overrides and backgrounds. Chain zones default to 2 Angstroms; adjust with
 cartoons, with royal blue for Kelly, grey for radial palettes, or chain colours.
 
 ## Outputs and scene replay
+
+Add `--preview` to your normal command to inspect the same scene settings in a
+visible Chromium window without rendering. Close Chromium to finish.
+`--preview browser` opens your default browser and prints a local URL; keep the
+terminal running while viewing, then press Ctrl-C to stop the preview server.
+If automatic browser opening is unavailable, open the printed URL manually.
+Use `--format movie --preview` to inspect movie framing. With `--format both`,
+previews open sequentially (movie first); in default-browser mode, preview each
+format separately because Ctrl-C ends the command.
+Rotation, zoom, and pan changes made with the mouse are temporary and are not
+saved to the render recipe. Set `--turnxyz` and other command options for the
+final render, then rerun without `--preview`. Preview cannot be combined with
+`--script-only`. The existing `--browser` option selects a Chromium executable
+for `--preview` rather than selecting the default-browser preview mode.
 
 For an input `map.mrc`, default outputs are placed beside the input:
 

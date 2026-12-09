@@ -184,6 +184,8 @@ def parser():
         group.add_argument('--no-' + flag, dest=flag.replace('-', '_'), action='store_false')
         p.set_defaults(**{flag.replace('-', '_'): True})
     p.add_argument('--script-only', action='store_true', help='Write replayable JSON scenes without launching Node/Chromium')
+    p.add_argument('--preview', nargs='?', const='chromium', choices=['chromium', 'browser'],
+                   help='Preview without rendering: Chromium by default, or "browser" for your default browser; mouse changes are not saved')
     p.add_argument('--no-exit', action='store_true', help='Keep an interactive browser open after rendering (requires display)')
     p.add_argument('--node', default='node', help='Node.js 22+ executable')
     p.add_argument('--browser', help='Use an installed Chromium/Chrome executable')
@@ -203,6 +205,8 @@ def parser():
 
 def run(args, p):
     try:
+        if args.preview and args.script_only:
+            p.error('--preview cannot be combined with --script-only')
         mrc = Path(args.mrc).expanduser().resolve(strict=True)
         model = Path(args.model).expanduser().resolve(strict=True) if args.model else None
         if args.colour == 'chain' and (not model or not args.chain_colours):
@@ -258,6 +262,12 @@ def run(args, p):
                     session.write_text(json.dumps({**scene, 'sessionOnly': True, 'noExit': True}, indent=2) + '\n')
                     outputs.append('Interactive scene: ' + str(session))
                 if not args.script_only:
+                    if args.preview:
+                        mode = '--session' if args.preview == 'chromium' else '--open-browser'
+                        print(f'Opening {kind} preview (no image/movie will be rendered)…', flush=True)
+                        subprocess.run([args.node, str(backend), str(recipe), mode], check=True)
+                        outputs.append('Previewed (not rendered): ' + output)
+                        continue
                     if kind == 'movie':
                         print(f'Movie: {scene["frames"]} frames at {scene["fps"]} fps '
                               f'({scene["frames"] / scene["fps"]:.2f} s playback)', flush=True)
