@@ -3,7 +3,7 @@ From: mcr.microsoft.com/playwright:v1.58.2-noble
 
 %labels
     org.opencontainers.image.title EMDB Molstar renderer
-    org.opencontainers.image.description Headless CPU rendering for Apptainer/Singularity and SLURM
+    org.opencontainers.image.description Headless CPU rendering for Apptainer/Singularity on HPC systems
 
 %files
     requirements-molstar.txt /app/requirements-molstar.txt
@@ -89,4 +89,4 @@ PY
 
     The runscript disables Chromium's browser sandbox for HPC compatibility.
     No display server, GPU, Docker daemon, or runtime downloads are needed.
-    See slurm/molstar.sbatch and README.md for SLURM usage.
+    See README.md for usage.

@@ -325,7 +325,7 @@ FFmpeg. The example explicitly disables Chromium's sandbox inside the container;
 use it with trusted inputs. Output files are owned by the container's root user.
 Docker is optional; the native installation also runs headlessly.
 
-## Apptainer / Singularity on SLURM
+## Apptainer / Singularity on HPC
 
 `Singularity.molstar.def` is the equivalent of `Dockerfile.molstar` for HPC use.
 It starts from the same pinned Playwright image and installs the same Python,
@@ -407,50 +407,6 @@ The generated SIF is deliberately not committed to Git: it is a large binary
 published as an immutable registry artifact for the source tag. The package can
 be made public in its GitHub Packages settings if anonymous pulls are desired.
 
-### Submit a batch job
-
-The supplied job script defaults to one task, four CPUs, 8 GiB RAM, and one hour.
-Load your container module first, then submit from the repository root:
-
-```sh
-sbatch slurm/molstar.sbatch "$PWD/emdb-molstar.sif" "$PWD" \
-  --mrc data/emd_13427.map --model data/7phr.cif \
-  --format movie --quality web --movie-format h264 --frames 720 \
-  --contour 0.334 --turnxyz=0,-90,0 --outdir results --outname emd_13427_slurm
-```
-
-Arguments after the project directory are passed unchanged to the renderer,
-including chain colours, framing, contour, transparency, and output settings.
-The example uses the latest map contour/orientation but the default blue palette;
-add your `--colour chain --chain-colours '...'` arguments for chain colours.
-The script detects `apptainer` or `singularity` automatically. To choose explicitly,
-export `CONTAINER_RUNTIME=singularity` before submission. Adjust resource limits,
-account and partition for your site, for example:
-
-```sh
-sbatch --partition=YOUR_PARTITION --account=YOUR_ACCOUNT --mem=16G --time=02:00:00 \
-  slurm/molstar.sbatch /shared/containers/emdb-molstar.sif /shared/project \
-  --mrc data/map.mrc --format both --quality onscreen --outdir results
-```
-
-The project directory is mounted read/write at `/work`, and relative map, model,
-and output paths resolve there. Store the inputs and results under that directory;
-extra external input paths need an additional bind in the job script. Choose
-`--outdir results` so the renderer does not write alongside a read-only input.
-Output files belong to the submitting user. Timing, frame count, and sampled
-process-tree memory appear in `molstar-JOBID.out`; errors go to `molstar-JOBID.err`
-in the submission directory. A nonzero renderer exit code is propagated to SLURM.
-Node failure, OOM kills, or `SIGKILL` can prevent the final Python report; consult
-the job's SLURM accounting information in that case.
-
-The script uses `srun` with CPU affinity and isolates the container from active
-Conda environments with `--cleanenv`. It creates private temporary storage under
-`SLURM_TMPDIR` (falling back to `TMPDIR` or `/tmp`), binds it at `/tmp`, and removes
-it on job exit. Chromium profiles and caches use that storage. Temporary movie
-PNG frames are currently written beside the output file, so `--outdir results`
-also requires sufficient space on the project filesystem. Larger maps and
-publication presets can need substantially more RAM and disk than this example.
-
 The SIF runscript passes `--no-sandbox` for compatibility with HPC namespace
 restrictions; use trusted local scientific inputs. It still runs as your normal
 cluster user. Unlike Docker, there is no daemon or `--shm-size` option involved;
@@ -468,8 +424,8 @@ Container definitions and bind/environment conventions follow the
 [Apptainer definition-file documentation](https://apptainer.org/docs/user/latest/definition_files.html),
 [bind-mount documentation](https://apptainer.org/docs/user/latest/bind_paths_and_mounts.html),
 and [environment documentation](https://apptainer.org/docs/user/latest/environment_and_metadata.html).
-The definition and batch-script syntax can be checked locally, but an actual
-SIF build and SLURM run must be verified on a Linux host with the runtime installed.
+The definition syntax can be checked locally, but an actual SIF build and runtime
+test must be verified on a Linux host with the runtime installed.
 
 ## Validation
 
