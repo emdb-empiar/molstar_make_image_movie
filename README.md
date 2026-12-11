@@ -137,7 +137,7 @@ python emdb.molstar_make_image_movie.py \
   --colour-map blue --colour-model '#e6d9be' --transparent-map 0.4 \
   --projection orthographic --contour 0.334 --turnxyz=0,-90,0 \
   --width 750 --height 750 --supersample 2 --frames 720 --fps 30 \
-  --background '#161f28' --label \
+  --background '#161f28' \
   --outdir results/prototype --outname emd_13427_blue_ivory
 ```
 
@@ -165,8 +165,8 @@ python emdb.molstar_make_image_movie.py \
   --image-xyz-suffixes X,Y,Z \
   --colour-map blue --colour-model '#e6d9be' --transparent-map 0.4 \
   --projection orthographic --contour 0.334 --turnxyz=0,-90,0 \
-  --width 750 --height 750 --supersample 2 \
-  --transparent-background --label \
+  --width 1200 --height 1200 --supersample 4 \
+  --transparent-background \
   --outdir results/prototype --outname emd_13427_blue_ivory_xyz
 ```
 
@@ -177,8 +177,9 @@ The three panel images are saved as individual PNG files:
 * `results/prototype/emd_13427_blue_ivory_xyz_molstar_image_Z.png`
 
 A normal-orientation still, `emd_13427_blue_ivory_xyz_molstar_image.png`, is
-also saved, along with recipes and a summary. All four stills are 750 × 750,
-with transparent backgrounds and the same physical scale and reference centre.
+also saved, along with recipes and a summary. All four stills are 1200 × 1200
+with 4× supersampling (rendered internally at 4800 × 4800), transparent
+backgrounds and the same physical scale and reference centre.
 Keep them at equal pixel dimensions when arranging the XYZ panels into a
 figure. The common framing envelope includes all four orientations, so a
 smaller projection is not enlarged independently. The X/Y/Z views look from
@@ -187,6 +188,29 @@ the positive input axes; `--turnxyz` sets the normal still's orientation.
 For the full map-box context instead, change to `--image-scale box` and add
 `--map-box-outline ivory` or `--map-box-outline dark-grey`. Use `--format both`
 to also render a movie; `--image-scale` and `--image-xyz` control the stills.
+
+### XYZ panels with a grey box, white background and perspective
+
+To show the full map box in dark grey on an opaque white background, use box
+scaling and perspective projection. This retains 1200 × 1200 output with 4×
+supersampling, the blue map palette, ivory model and 40% map transparency:
+
+```sh
+python emdb.molstar_make_image_movie.py \
+  --mrc data/emd_13427.map --model data/7phr.cif \
+  --format image --image-xyz --image-scale box \
+  --image-xyz-suffixes X,Y,Z --map-box-outline dark-grey \
+  --colour-map blue --colour-model '#e6d9be' --transparent-map 0.4 \
+  --projection perspective --contour 0.334 --turnxyz=0,-90,0 \
+  --width 1200 --height 1200 --supersample 4 \
+  --background white \
+  --outdir results/prototype --outname emd_13427_blue_ivory_xyz
+```
+
+The X/Y/Z filenames follow the example above. `--image-scale box` keeps the
+entire outline in frame. The views share a camera distance and field of view;
+perspective makes nearer geometry appear larger. Omit
+`--transparent-background` so the white background is saved in the PNGs.
 
 ### Other examples
 
@@ -265,6 +289,13 @@ transparent. It applies to images, movies, and previews, leaving model opacity
 unchanged. The renamed options are `--colour-map` (formerly `--colour`),
 `--colour-chain` (formerly `--chain-colours`), and `--transparent-background`
 (formerly `--transparent`). Update existing commands to use these names.
+
+Labels are **off by default**. Add `--label` to any rendering or preview command
+to show the map input identifier and, when a model is supplied, its identifier
+at the bottom right. For these inputs the label reads
+`EMD-ID: emd_13427 | PDB ID: 7phr`. It applies to the normal image, every XYZ
+image, movie frames, and interactive previews. Omit `--label` for unlabelled
+outputs, as in the prototype commands above.
 
 ## Outputs and scene replay
 
@@ -365,7 +396,8 @@ open the full printed URL locally. Ctrl-C stops the server. Sessions support
 Mol* mouse rotation, zoom and pan. `--no-exit` on the Python entrypoint opens a
 visible browser and keeps it open after rendering. Scenes refer to absolute input
 paths and the local backend; update paths when moving them to another machine.
-No map data is embedded in the JSON. Labels stay fixed at the bottom right.
+No map data is embedded in the JSON. When enabled with `--label`, labels stay
+fixed at the bottom right.
 
 ## Quality profiles
 

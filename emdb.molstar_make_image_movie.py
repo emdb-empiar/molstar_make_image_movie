@@ -188,7 +188,8 @@ def parser():
                        help='Orthographic parallel projection for constant physical scale, or perspective depth')
     scene.add_argument('--map-box-outline', nargs='?', const='ivory', choices=['ivory', 'dark-grey'],
                        help='Draw the full map-box edges; ivory when no colour is given; use --image-scale box to show the full box')
-    scene.add_argument('--label', action='store_true')
+    scene.add_argument('--label', action='store_true',
+                       help='Add map and model input identifiers at the bottom right of images, movies and previews')
     turn = scene.add_mutually_exclusive_group()
     turn.add_argument('--turnxz', type=lambda s: angles(s, 'xz'))
     turn.add_argument('--turnxyz', type=lambda s: angles(s, 'xyz'))
