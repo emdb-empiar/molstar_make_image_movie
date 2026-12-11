@@ -13,6 +13,7 @@ From: mcr.microsoft.com/playwright:v1.58.2-noble
     molstar-renderer/render.mjs /app/molstar-renderer/render.mjs
     molstar-renderer/viewer.js /app/molstar-renderer/viewer.js
     molstar-renderer/framing.js /app/molstar-renderer/framing.js
+    molstar-renderer/box-outline.js /app/molstar-renderer/box-outline.js
 
 %post
     set -eu
@@ -59,16 +60,57 @@ z, y, x = np.mgrid[-12:12, -12:12, -12:12]
 with mrcfile.new(root / 'smoke.mrc') as m:
     m.set_data(np.exp(-(x*x/30 + y*y/45 + z*z/60)).astype('float32'))
     m.voxel_size = 1
-subprocess.run([
+# A small polymer exercises model loading and the default ivory model colour.
+model = root / 'smoke.pdb'
+lines = []
+for i in range(1, 21):
+    x, y, z = 12 + 3*np.cos(i*.5), 12 + 3*np.sin(i*.5), 2 + i
+    lines.append(f'ATOM  {i:5d}  CA  ALA A{i:4d}    {x:8.3f}{y:8.3f}{z:8.3f}  1.00 20.00           C  ')
+model.write_text('\n'.join(lines) + '\nEND\n')
+common = [
     sys.executable, '/app/emdb.molstar_make_image_movie.py',
-    '--mrc', str(root / 'smoke.mrc'), '--outdir', str(root),
-    '--format', 'both', '--contour', '0.2', '--width', '96', '--height', '96',
-    '--supersample', '1', '--frames', '4', '--movie-format', 'h264',
-    '--transparent', '--no-sandbox', '--no-save-script', '--no-save-session', '--no-summary',
-], check=True)
-png = (root / 'smoke_molstar_image.png').read_bytes()
-assert png[:8] == b'\x89PNG\r\n\x1a\n'
-assert struct.unpack('>II', png[16:24]) == (96, 96)
+    '--mrc', str(root / 'smoke.mrc'), '--model', str(model), '--outdir', str(root),
+    '--contour', '0.2', '--width', '96', '--height', '96', '--supersample', '1',
+    '--colour-map', 'blue', '--transparent-map', '0.4', '--transparent-background',
+    '--image-scale', 'box', '--no-sandbox', '--no-save-session', '--no-summary',
+]
+
+def render(extra):
+    result = subprocess.run(common + extra, text=True, capture_output=True)
+    print(result.stdout, end='')
+    if result.stderr:
+        print(result.stderr, file=sys.stderr, end='')
+    result.check_returncode()
+    assert 'Peak memory (sampled process-tree RSS):' in result.stdout
+    return [json.loads(line.split('Mol* scene ready: ', 1)[1])
+            for line in result.stdout.splitlines() if line.startswith('Mol* scene ready: ')]
+
+def check_png(path):
+    png = path.read_bytes()
+    assert png[:8] == b'\x89PNG\r\n\x1a\n'
+    assert struct.unpack('>II', png[16:24]) == (96, 96)
+
+orthographic = render([
+    '--format', 'both', '--frames', '4', '--movie-format', 'h264',
+    '--image-xyz', '--image-xyz-suffixes', 'X,Y,Z',
+    '--projection', 'orthographic', '--map-box-outline', 'ivory',
+])
+assert len(orthographic) == 5  # movie, normal still, X, Y, Z
+for diag in orthographic:
+    assert diag['hasModel'] and diag['projection'] == 'orthographic'
+    assert diag['mapBoxOutline'] == 'ivory'
+images = orthographic[1:]
+assert all(abs(d['framing']['pixelsPerAngstrom'] - images[0]['framing']['pixelsPerAngstrom']) < 1e-6
+           for d in images)
+for diag, axis in zip(images[1:], np.eye(3)):
+    np.testing.assert_allclose(diag['viewDirection'], axis, atol=1e-6)
+for suffix in ('', '_X', '_Y', '_Z'):
+    check_png(root / f'smoke_molstar_image{suffix}.png')
+    scene = json.loads((root / f'smoke_molstar_image{suffix}_script.json').read_text())
+    assert scene['modelColour'] == '#e6d9be' and scene['transparentMap'] == 0.4
+    assert scene['imageScale'] == 'box' and scene['transparent']
+movie = json.loads((root / 'smoke_molstar_movie_script.json').read_text())
+assert movie['modelColour'] == '#e6d9be' and not movie['transparent']
 probe = subprocess.check_output([
     'ffprobe', '-v', 'error', '-count_frames', '-select_streams', 'v:0',
     '-show_entries', 'stream=nb_read_frames,width,height', '-of', 'json',
@@ -76,7 +118,16 @@ probe = subprocess.check_output([
 ], text=True)
 stream = json.loads(probe)['streams'][0]
 assert (stream['width'], stream['height'], int(stream['nb_read_frames'])) == (96, 96, 4)
-print('Container smoke test passed: headless PNG, H.264, four decoded frames, and resource reporting.')
+perspective = render([
+    '--format', 'image', '--outname', 'perspective', '--projection', 'perspective',
+    '--map-box-outline', 'dark-grey', '--no-save-script', '--turnxyz=20,30,10',
+])
+assert len(perspective) == 1
+assert perspective[0]['projection'] == 'perspective' and perspective[0]['hasModel']
+assert perspective[0]['mapBoxOutline'] == 'dark-grey'
+check_png(root / 'perspective_molstar_image.png')
+print('Container smoke test passed: model/ivory default, map transparency, shared XYZ scale, '
+      'both outlines/projections, H.264 with four decoded frames, and resource reporting.')
 PY
 
 %help

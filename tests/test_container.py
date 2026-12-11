@@ -22,6 +22,18 @@ class ContainerPackagingTests(unittest.TestCase):
                 source,destination = line.split()
                 self.assertTrue((ROOT/source).is_file(),source)
                 self.assertTrue(destination.startswith('/app/'))
+        # Every local renderer import must be included in both container recipes.
+        # Otherwise a new browser module can work locally but fail when bundled in a SIF.
+        for module in (ROOT/'molstar-renderer').iterdir():
+            if module.suffix not in ('.js', '.mjs'):
+                continue
+            for name in re.findall(r"from ['\"](\./[^'\"]+)['\"]", module.read_text()):
+                dependency = module.parent / name
+                if not dependency.suffix:
+                    dependency = dependency.with_suffix('.js')
+                source = dependency.relative_to(ROOT).as_posix()
+                self.assertIn(source, files)
+                self.assertIn(source, docker)
         sections = re.split(r'^%(\w+)[^\n]*\n',definition,flags=re.M)
         for index in range(1,len(sections),2):
             if sections[index] in ('post','environment','runscript','test'):

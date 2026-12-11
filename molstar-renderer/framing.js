@@ -1,4 +1,5 @@
 import { Mat4, Vec3 } from 'molstar/lib/mol-math/linear-algebra';
+import { Grid } from 'molstar/lib/mol-model/volume/grid';
 import { PluginStateObject } from 'molstar/lib/mol-plugin-state/objects';
 import { getPluginBoundingSphere } from 'molstar/lib/mol-plugin-state/manager/focus-camera/focus-object';
 
@@ -28,11 +29,134 @@ function visitVertices(objects, orientation, visit) {
     }
 }
 
+function orientationFor(turns) {
+    const orientation = Mat4.identity(), rotation = Mat4();
+    for (const [axis, degrees] of turns) {
+        Mat4.fromRotation(rotation, degrees * Math.PI / 180, { x: Vec3.unitX, y: Vec3.unitY, z: Vec3.unitZ }[axis]);
+        Mat4.mul(orientation, rotation, orientation);
+    }
+    return orientation;
+}
+
+function boxCorners(min, max, transform = Mat4.identity()) {
+    const corners = [];
+    for (const x of [min[0], max[0]]) for (const y of [min[1], max[1]]) for (const z of [min[2], max[2]]) {
+        corners.push(Vec3.transformMat4(Vec3(), Vec3.create(x, y, z), transform));
+    }
+    return corners;
+}
+
+// Share the exact physical map corners between framing and the outline.
+export function getMapBoxCorners(volume) {
+    return boxCorners(Vec3.zero(), volume.grid.cells.space.dimensions,
+                      Grid.getGridToCartesianTransform(volume.grid));
+}
+
+// Use one physical field of view for every image in an XYZ set. Deriving it
+// from reference bounds, rather than each projection, prevents apparent zoom.
+function fitImageReference(plugin, cfg, volume, objects, sceneSphere) {
+    const canvas = plugin.canvas3d, camera = canvas.camera;
+    const padding = cfg.framePadding ?? 0.05;
+    let corners;
+    if (cfg.kind === 'image' && cfg.imageScale === 'box') {
+        // Grid's transform includes MRC axis order, origin, sampling and cell angles.
+        corners = getMapBoxCorners(volume);
+    } else if (cfg.framing !== 'sphere' && objects.length && objects.every(obj => obj.type === 'mesh' && obj.values.aPosition)) {
+        const min = Vec3.create(Infinity, Infinity, Infinity), max = Vec3.create(-Infinity, -Infinity, -Infinity);
+        visitVertices(objects, Mat4.identity(), point => {
+            Vec3.min(min, min, point); Vec3.max(max, max, point);
+        });
+        corners = boxCorners(min, max);
+    } else {
+        const delta = Vec3.create(sceneSphere.radius, sceneSphere.radius, sceneSphere.radius);
+        corners = boxCorners(Vec3.sub(Vec3(), sceneSphere.center, delta), Vec3.add(Vec3(), sceneSphere.center, delta));
+    }
+    const center = Vec3.zero();
+    for (const point of corners) Vec3.add(center, center, point);
+    Vec3.scale(center, center, 1 / corners.length);
+    const aspect = cfg.width / cfg.height;
+    const labelHeight = cfg.label ? Math.max(10, Math.round(28 * cfg.width / 750)) + 24 : 0;
+    const usableX = 1 - 2 * padding, usableY = usableX - labelHeight / cfg.height;
+    if (usableY <= 0) throw new Error('Frame padding and label leave no space for the map; increase height or reduce --frame-padding.');
+    if (cfg.projection === 'perspective') {
+        // Fit the reference corners in each requested image orientation.
+        // Movies use a rotation-safe sphere. XYZ views share one distance and
+        // a fixed 45-degree field of view, with no per-view zoom.
+        let radius = 0;
+        for (const point of corners) radius = Math.max(radius, Vec3.distance(point, center));
+        const fov = Math.PI / 4, tangent = Math.tan(fov / 2);
+        const effectiveAngle = Math.atan(tangent * Math.min(usableY, aspect * usableX));
+        const snapshot = camera.getSnapshot();
+        const baseClip = Math.max(radius, sceneSphere.radius + Vec3.distance(center, sceneSphere.center));
+        const labelFraction = labelHeight / cfg.height;
+        let fitDistance = cfg.kind === 'movie' ? radius / Math.sin(effectiveAngle) : 0;
+        if (cfg.kind === 'image') {
+            for (const turns of cfg.imageScaleTurns ?? [cfg.turns]) {
+                const orientation = orientationFor(turns);
+                for (const point of corners) {
+                    const p = Vec3.transformMat4(Vec3(), Vec3.sub(Vec3(), point, center), orientation);
+                    // +Z is toward the camera. Include depth in each frustum
+                    // inequality, and reserve the bottom label strip exactly.
+                    fitDistance = Math.max(fitDistance,
+                        p[2] + Math.abs(p[0]) / (tangent * aspect * usableX),
+                        (p[1] / tangent + usableX * p[2]) / usableY,
+                        (-p[1] / tangent + (usableX - 2 * labelFraction) * p[2]) / usableY);
+                }
+            }
+        }
+        const distance = Math.max(fitDistance,
+            (baseClip + snapshot.minNear + 1) / (1 - tangent * labelFraction));
+        const viewHalfHeight = distance * tangent;
+        const shift = Vec3.create(0, -viewHalfHeight * labelFraction, 0);
+        Vec3.transformMat4(shift, shift, Mat4.invert(Mat4(), orientationFor(cfg.turns)));
+        // Keep the native focus direction/up used by orthographic framing.
+        // Hard-coding -Z here reverses every XYZ view before the turns apply.
+        const offset = Vec3.sub(Vec3(), snapshot.position, snapshot.target);
+        Vec3.setMagnitude(offset, offset, distance);
+        Vec3.add(snapshot.target, center, shift);
+        Vec3.add(snapshot.position, snapshot.target, offset);
+        snapshot.fov = fov;
+        snapshot.radius = snapshot.radiusMax = baseClip + Vec3.magnitude(shift);
+        camera.setState(snapshot, 0);
+        canvas.tick(performance.now(), { isSynchronous: true });
+        return { mode: cfg.kind === 'image' ? (cfg.imageScale ?? 'molecule') : 'sphere',
+            projection: 'perspective', sharedScale: !!cfg.imageScaleTurns,
+            referenceCenter: center, padding, distance, fieldOfViewDegrees: 45,
+            pixelsPerAngstromAtTarget: cfg.height / (2 * viewHalfHeight) };
+    }
+    const current = orientationFor(cfg.turns);
+    let viewHalfHeight = 0.01;
+    for (const turns of cfg.imageScaleTurns ?? [cfg.turns]) {
+        const orientation = orientationFor(turns);
+        for (const point of corners) {
+            const p = Vec3.transformMat4(Vec3(), Vec3.sub(Vec3(), point, center), orientation);
+            viewHalfHeight = Math.max(viewHalfHeight, Math.abs(p[0]) / (aspect * usableX), Math.abs(p[1]) / usableY);
+        }
+    }
+    const labelShift = Vec3.create(0, -viewHalfHeight * labelHeight / cfg.height, 0);
+    Vec3.transformMat4(labelShift, labelShift, Mat4.invert(Mat4(), current));
+    const target = Vec3.add(Vec3(), center, labelShift);
+    const snapshot = camera.getFocus(target, viewHalfHeight * Math.min(aspect, 1));
+    let clipRadius = sceneSphere.radius + Vec3.distance(target, sceneSphere.center);
+    for (const point of corners) clipRadius = Math.max(clipRadius, Vec3.distance(target, point));
+    const offset = Vec3.sub(Vec3(), snapshot.position, target);
+    const distance = Math.max(Vec3.magnitude(offset), clipRadius + snapshot.minNear + 1);
+    Vec3.setMagnitude(offset, offset, distance);
+    Vec3.add(snapshot.position, target, offset);
+    snapshot.fov = 2 * Math.atan(viewHalfHeight / distance);
+    snapshot.radius = snapshot.radiusMax = clipRadius;
+    camera.setState(snapshot, 0);
+    canvas.tick(performance.now(), { isSynchronous: true });
+    return { mode: cfg.imageScale ?? 'molecule', sharedScale: !!cfg.imageScaleTurns,
+        padding, referenceCenter: center, viewHalfHeight,
+        pixelsPerAngstrom: cfg.height / (2 * viewHalfHeight) };
+}
+
 /** Fit the actual map surface and cartoons, retaining Mol* camera/clipping APIs.
  * The movie envelope is analytic over a complete screen-Y rotation, not sampled.
  * Orthographic scale is fixed for the entire movie (no zoom pumping).
  */
-export function fitScene(plugin, cfg) {
+export function fitScene(plugin, cfg, volume) {
     const canvas = plugin.canvas3d, camera = canvas.camera;
     const padding = cfg.framePadding ?? 0.05;
     const sceneSphere = getPluginBoundingSphere(plugin);
@@ -41,7 +165,12 @@ export function fitScene(plugin, cfg) {
     plugin.managers.camera.focusObject({ durationMs: 0, direction: Vec3.create(0, 0, -1), up: Vec3.unitY });
     canvas.tick(performance.now(), { isSynchronous: true });
     const objects = visibleObjects(plugin);
-    const sphereOnly = cfg.framing === 'sphere' || objects.some(obj => obj.type !== 'mesh' || !obj.values.aPosition);
+    if (cfg.projection === 'perspective' || (cfg.kind === 'image' && (cfg.imageScale === 'box' || cfg.imageScaleTurns))) {
+        return fitImageReference(plugin, cfg, volume, objects, sceneSphere);
+    }
+    // A fully transparent map can leave no visible meshes; retain its bounds
+    // for a valid camera even when the requested output is entirely blank.
+    const sphereOnly = cfg.framing === 'sphere' || objects.length === 0 || objects.some(obj => obj.type !== 'mesh' || !obj.values.aPosition);
     if (sphereOnly) {
         const snapshot = camera.getFocus(sceneSphere.center, sceneSphere.radius / (1 - 2 * padding));
         camera.setState(snapshot, 0);

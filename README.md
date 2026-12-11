@@ -123,6 +123,73 @@ or `--node` to choose an executable outside PATH. Images do not need FFmpeg.
 
 ## Examples
 
+### Movie using the prototype appearance
+
+Run from the repository directory with the `emdb-molstar` environment activated.
+This uses the map and CIF model in `data/`, with the blue map palette, ivory
+model, 40% map transparency, orthographic projection, and the contour and
+starting orientation used during prototyping:
+
+```sh
+python emdb.molstar_make_image_movie.py \
+  --mrc data/emd_13427.map --model data/7phr.cif \
+  --format movie --movie-format h264 --quality presentation \
+  --colour-map blue --colour-model '#e6d9be' --transparent-map 0.4 \
+  --projection orthographic --contour 0.334 --turnxyz=0,-90,0 \
+  --width 750 --height 750 --supersample 2 --frames 720 --fps 30 \
+  --background '#161f28' --label \
+  --outdir results/prototype --outname emd_13427_blue_ivory
+```
+
+This produces `results/prototype/emd_13427_blue_ivory_molstar_movie.mp4`: a
+750 × 750 H.264 movie with 2× supersampling and a full 360-degree rotation
+about screen Y. Its 720 frames at 30 fps give 24 seconds of playback. The
+background is opaque; 40% transparency applies to the map surface. Ivory is
+also the default model colour, specified explicitly here to record the look.
+Render and interactive-session recipes and a summary are saved alongside it.
+
+Append `--preview` to inspect the movie scene without encoding. For a short
+test movie like the prototype, append `--frames 36 --fps 12` to produce a
+three-second rotation before rendering the full movie. Replace the input paths
+and select a suitable contour when using another dataset.
+
+### XYZ image set scaled to the molecule
+
+Use `--image-xyz --image-scale molecule` to save the X, Y and Z views at one
+common physical scale, fitted to the displayed map surface and model:
+
+```sh
+python emdb.molstar_make_image_movie.py \
+  --mrc data/emd_13427.map --model data/7phr.cif \
+  --format image --image-xyz --image-scale molecule \
+  --image-xyz-suffixes X,Y,Z \
+  --colour-map blue --colour-model '#e6d9be' --transparent-map 0.4 \
+  --projection orthographic --contour 0.334 --turnxyz=0,-90,0 \
+  --width 750 --height 750 --supersample 2 \
+  --transparent-background --label \
+  --outdir results/prototype --outname emd_13427_blue_ivory_xyz
+```
+
+The three panel images are saved as individual PNG files:
+
+* `results/prototype/emd_13427_blue_ivory_xyz_molstar_image_X.png`
+* `results/prototype/emd_13427_blue_ivory_xyz_molstar_image_Y.png`
+* `results/prototype/emd_13427_blue_ivory_xyz_molstar_image_Z.png`
+
+A normal-orientation still, `emd_13427_blue_ivory_xyz_molstar_image.png`, is
+also saved, along with recipes and a summary. All four stills are 750 × 750,
+with transparent backgrounds and the same physical scale and reference centre.
+Keep them at equal pixel dimensions when arranging the XYZ panels into a
+figure. The common framing envelope includes all four orientations, so a
+smaller projection is not enlarged independently. The X/Y/Z views look from
+the positive input axes; `--turnxyz` sets the normal still's orientation.
+
+For the full map-box context instead, change to `--image-scale box` and add
+`--map-box-outline ivory` or `--map-box-outline dark-grey`. Use `--format both`
+to also render a movie; `--image-scale` and `--image-xyz` control the stills.
+
+### Other examples
+
 ```sh
 # Still image; default contour is 6 sigma, default palette is blue
 python emdb.molstar_make_image_movie.py --mrc emd_1234.map.gz
@@ -133,11 +200,22 @@ python emdb.molstar_make_image_movie.py --mrc emd_1234.map.gz \
 
 # Transparent, labelled still; all rotations are in degrees
 python emdb.molstar_make_image_movie.py --mrc map.mrc --model model.cif.gz \
-  --contour 0.025 --transparent --label --turnxyz=-90,15,30
+  --contour 0.025 --transparent-background --label --turnxyz=-90,15,30
 
 # Auth chain IDs, optional all: default, nearest-atom map colour zones
 python emdb.molstar_make_image_movie.py --mrc map.mrc --model model.pdb \
-  --colour chain --chain-colours 'all:green A:orange B:cyan C:lightblue'
+  --colour-map chain --colour-chain 'all:green A:orange B:cyan C:lightblue'
+
+# Semi-transparent map with the model visible through it
+python emdb.molstar_make_image_movie.py --mrc map.mrc --model model.cif \
+  --transparent-map 0.5
+
+# Colour the entire model orange (CSS names and hex values are accepted)
+python emdb.molstar_make_image_movie.py --mrc map.mrc --model model.cif \
+  --colour-model orange
+
+# Normal still plus three orthogonal views along the input map X, Y and Z axes
+python emdb.molstar_make_image_movie.py --mrc map.mrc --format image --image-xyz
 
 # Animated PNG, original web profile
 python emdb.molstar_make_image_movie.py --mrc map.mrc \
@@ -165,10 +243,28 @@ or deleting uncompressed files beside the inputs.
 The first model/frame in a structure is used, without expanding biological assemblies.
 
 Palettes: `kelly`, `blue`, `emdb`, `rainbow`, `rainbowr`, `sunrise`, `chain`.
-`--color` aliases `--colour`. CSS colour names and hex values are accepted for
+`--color-map` aliases `--colour-map`. CSS colour names and hex values are accepted for
 chain overrides and backgrounds. Chain zones default to 2 Angstroms; adjust with
 `--zone-radius`. Unzoned surface vertices stay cornflower blue. Models use polymer
-cartoons, with royal blue for Kelly, grey for radial palettes, or chain colours.
+cartoons coloured uniformly ivory (`#e6d9be`) by default for every map palette.
+Use `--colour-model COLOUR` (also `--color-model`) to colour the whole displayed
+model uniformly, using the same CSS colour names or hex values as
+`--colour-chain`, e.g. `orange` or `'#ff8800'`. It is used when `--model` is
+supplied, works with CIF and PDB inputs, and preserves
+the map's palette and chain zones. It applies to images, movies, and previews.
+
+The help menu groups options under `map model configuration`,
+`scene configuration`, `image configuration`, `movie configuration`, and
+`running configuration`. Shared scene settings include width, height, and
+supersampling; movie quality profiles, encoding format, frames, and frame rate
+are grouped under movie configuration.
+`--transparent-background` gives still PNGs a transparent background; movie
+backgrounds remain opaque. `--transparent-map FRACTION` controls the map surface
+independently: `0` is opaque (default), `0.5` is 50% transparent, and `1` is fully
+transparent. It applies to images, movies, and previews, leaving model opacity
+unchanged. The renamed options are `--colour-map` (formerly `--colour`),
+`--colour-chain` (formerly `--chain-colours`), and `--transparent-background`
+(formerly `--transparent`). Update existing commands to use these names.
 
 ## Outputs and scene replay
 
@@ -199,6 +295,56 @@ to set the directory and filename prefix. Summaries record the command, inputs,
 contour, and outputs, and distinguish planned outputs in script-only mode.
 `--no-summary`, `--no-save-script`, and `--no-save-session` suppress these files;
 disabling saved scripts still performs the requested render.
+
+Under image configuration, `--image-xyz` adds `map_molstar_image_x.png`,
+`map_molstar_image_y.png`, and `map_molstar_image_z.png` when `--format image`
+or `both` is selected. The normal image is also saved. These orthogonal views
+view from the positive input map axes, independently of `--turnxz`/`--turnxyz`,
+which still control the normal image and movie. Each view uses the same contour,
+colours, transparency, labels, dimensions, and framing settings. All four stills
+share one physical scale and reference centre, so the XYZ views do not zoom
+independently. Each also gets its own replay/session recipes unless disabled. Script-only
+mode prepares all views without rendering; preview opens them sequentially.
+The flag has no effect with `--format movie`.
+
+`--image-scale molecule` (default) sizes the image to the displayed map surface
+and model. For an XYZ set it fits a common bounding envelope across every view,
+including the normal image orientation. `--image-scale box` instead uses the
+full map grid box in physical coordinates, including voxel sampling, origin,
+axis order and cell angles. This keeps the density in the context of its map
+box, and its scale stays fixed when the contour changes. It uses the stored map
+extent, which may cover only part of a crystallographic unit cell. Box scaling
+takes precedence over `--framing`; a model outside the box may extend beyond
+the image. These options affect stills and their previews, leaving movies unchanged.
+
+`--projection orthographic` (default) uses
+parallel projection: physical scale
+is independent of depth, making it suitable for comparing XYZ views.
+`--projection perspective` adds perspective depth with a 45-degree vertical
+field of view: nearer geometry appears larger. XYZ images retain a common
+camera distance and field of view, but apparent scale varies with depth.
+Both modes preserve the same X/Y/Z view directions and work for images, movies
+and previews; map-box outlines use the same
+camera projection as the density and model.
+
+`--map-box-outline` draws the twelve physical map-box edges in ivory (`#e6d9be`).
+Use `--map-box-outline dark-grey` for dark grey (`#555555`), or explicitly choose
+`--map-box-outline ivory`. The outline is off by default and applies to stills,
+movies and interactive previews. It rotates with the scene and is independent
+of map transparency. Adding it preserves the existing image scale; use
+`--image-scale box` to keep the full outline in frame. The outline uses the same
+map grid origin, sampling, axis order and cell geometry as box scaling.
+
+`--image-xyz-suffixes front,side,top` changes the X/Y/Z image filenames to
+`map_molstar_image_front.png`, `map_molstar_image_side.png`, and
+`map_molstar_image_top.png`. Recipes and session filenames follow the same
+suffixes. Supply three distinct filename suffixes, in X, Y, Z order.
+
+```sh
+python emdb.molstar_make_image_movie.py --mrc map.mrc --model model.cif \
+  --image-xyz --image-scale box --map-box-outline ivory \
+  --image-xyz-suffixes front,side,top
+```
 
 Render recipes are JSON rather than ChimeraX `.cxc` commands. They include the
 resolved contour and all render settings, and can be edited and rerun:
@@ -351,9 +497,14 @@ and copy the SIF to shared cluster storage. Build for the compute nodes' CPU
 architecture; an Apple Silicon build cannot be run directly on x86-64 nodes.
 On a Mac, use a Linux VM or an allowed Linux build host.
 
-The definition includes a `%test` that renders a synthetic map as a PNG and a
-four-frame H.264 movie, decodes the movie, and checks sizes and frame count.
-It runs during a normal build and can also be rerun later:
+The definition includes a `%test` that renders a synthetic map and model as
+normal/XYZ PNGs and a four-frame H.264 movie. It checks the ivory model default,
+map transparency, shared XYZ scale, custom suffixes, both outline colours and
+projection modes, image sizes, decoded movie frames, and resource reporting.
+Rebuild the SIF after changing the renderer: it embeds the Python/JavaScript
+source and does not pick up newer code from a bound project directory. No new
+dependencies are needed for the colour, XYZ, scaling, outline or projection
+features. The smoke test runs during a normal build and can also be rerun later:
 
 ```sh
 apptainer test --cleanenv emdb-molstar.sif

@@ -7,7 +7,7 @@ COPY requirements-molstar.txt ./
 RUN python3 -m venv /app/venv && /app/venv/bin/pip install --no-cache-dir -r requirements-molstar.txt
 COPY molstar-renderer/package*.json ./molstar-renderer/
 RUN npm ci --prefix molstar-renderer --omit=dev
-COPY molstar-renderer/viewer.js molstar-renderer/framing.js molstar-renderer/render.mjs ./molstar-renderer/
+COPY molstar-renderer/viewer.js molstar-renderer/framing.js molstar-renderer/box-outline.js molstar-renderer/render.mjs ./molstar-renderer/
 COPY emdb.molstar_make_image_movie.py ./
 WORKDIR /data
 ENTRYPOINT ["/app/venv/bin/python", "/app/emdb.molstar_make_image_movie.py"]

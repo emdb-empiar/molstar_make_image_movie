@@ -30,6 +30,11 @@ function validate(cfg) {
     if (!Number.isFinite(cfg.contour)) throw new Error('Invalid contour.');
     if (cfg.framing !== undefined && !['auto', 'sphere'].includes(cfg.framing)) throw new Error('Invalid framing mode.');
     if (cfg.framePadding !== undefined && (!Number.isFinite(cfg.framePadding) || cfg.framePadding < 0 || cfg.framePadding >= 0.5)) throw new Error('Invalid frame padding.');
+    if (cfg.transparentMap !== undefined && (!Number.isFinite(cfg.transparentMap) || cfg.transparentMap < 0 || cfg.transparentMap > 1)) throw new Error('Invalid map transparency (expected 0 to 1).');
+    if (cfg.imageScale != null && !['box', 'molecule'].includes(cfg.imageScale)) throw new Error('Invalid image scale (expected box or molecule).');
+    if (cfg.imageScaleTurns != null && (!Array.isArray(cfg.imageScaleTurns) || !cfg.imageScaleTurns.length || cfg.imageScaleTurns.some(turns => !Array.isArray(turns) || !turns.length || turns.some(turn => !Array.isArray(turn) || turn.length !== 2 || !['x', 'y', 'z'].includes(turn[0]) || !Number.isFinite(turn[1]))))) throw new Error('Invalid image scale orientations.');
+    if (cfg.projection != null && !['orthographic', 'perspective'].includes(cfg.projection)) throw new Error('Invalid camera projection.');
+    if (cfg.mapBoxOutline != null && !['ivory', 'dark-grey'].includes(cfg.mapBoxOutline)) throw new Error('Invalid map-box outline colour.');
     if (!['image', 'movie'].includes(cfg.kind)) throw new Error('Invalid scene kind.');
     if (!['h264', 'mov', 'avi', 'apng'].includes(cfg.movieFormat)) throw new Error('Invalid movie format.');
 }

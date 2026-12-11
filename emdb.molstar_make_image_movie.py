@@ -112,6 +112,14 @@ def angles(value, axes):
         raise argparse.ArgumentTypeError('expected finite angles ' + ','.join(axes.upper()))
 
 
+def image_suffixes(value):
+    suffixes = tuple(value.split(','))
+    if (len(suffixes) != 3 or len({s.casefold() for s in suffixes}) != 3
+            or any(not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*', s) for s in suffixes)):
+        raise argparse.ArgumentTypeError('expected three distinct filename suffixes X,Y,Z, e.g. front,side,top')
+    return suffixes
+
+
 def identifier(path):
     name = Path(path).name
     if name.lower().endswith('.gz'):
@@ -160,47 +168,70 @@ def compute_contour(path, method):
 
 def parser():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.ArgumentDefaultsHelpFormatter)
-    p.add_argument('--mrc', required=True, metavar='MAP',
-                   help='MRC/CCP4 map; .map/.mrc and gzip-compressed .map.gz/.mrc.gz are accepted')
-    p.add_argument('--model')
-    p.add_argument('--auto-contour', '--auto_contour', choices=['rmsd', 'p99', 'hybrid', '3sig', '6sig', '9sig', 'abs30', 'MIT'], default='6sig')
-    p.add_argument('--contour', type=finite)
-    p.add_argument('--format', choices=['image', 'movie', 'both'], default='image')
-    p.add_argument('--quality', choices=PROFILES, default='onscreen')
-    p.add_argument('--movie-format', choices=EXTENSIONS, default='mov')
-    p.add_argument('--colour', '--color', choices=[*PALETTES, 'chain'], default='blue')
-    p.add_argument('--chain-colours')
-    p.add_argument('--zone-radius', type=finite, default=2.0, help='Chain colour zone distance in Angstroms')
-    p.add_argument('--background', default='#161f28', help='CSS colour name or #RRGGBB')
-    p.add_argument('--transparent', action='store_true', help='Transparent still PNG (movies remain opaque)')
-    p.add_argument('--label', action='store_true')
-    turn = p.add_mutually_exclusive_group()
+    inputs = p.add_argument_group('map model configuration')
+    inputs.add_argument('--mrc', required=True, metavar='MAP',
+                        help='MRC/CCP4 map; .map/.mrc and gzip-compressed .map.gz/.mrc.gz are accepted')
+    inputs.add_argument('--model', help='Optional PDB/mmCIF model, optionally gzip-compressed')
+    inputs.add_argument('--auto-contour', '--auto_contour', choices=['rmsd', 'p99', 'hybrid', '3sig', '6sig', '9sig', 'abs30', 'MIT'], default='6sig')
+    inputs.add_argument('--contour', type=finite)
+
+    scene = p.add_argument_group('scene configuration')
+    scene.add_argument('--colour-map', '--color-map', choices=[*PALETTES, 'chain'], default='blue')
+    scene.add_argument('--colour-chain', help='Chain overrides, e.g. "all:green A:orange B:cyan"; requires --colour-map chain')
+    scene.add_argument('--colour-model', '--color-model', metavar='COLOUR', default='#e6d9be',
+                       help='Uniform model colour: CSS colour name or #RRGGBB; ivory by default; used when --model is supplied')
+    scene.add_argument('--zone-radius', type=finite, default=2.0, help='Chain colour zone distance in Angstroms')
+    scene.add_argument('--background', default='#161f28', help='CSS colour name or #RRGGBB')
+    scene.add_argument('--transparent-map', type=finite, default=0.0, metavar='FRACTION',
+                        help='Map transparency from 0 (opaque) to 1 (fully transparent); applies to images, movies and previews')
+    scene.add_argument('--projection', choices=['orthographic', 'perspective'], default='orthographic',
+                       help='Orthographic parallel projection for constant physical scale, or perspective depth')
+    scene.add_argument('--map-box-outline', nargs='?', const='ivory', choices=['ivory', 'dark-grey'],
+                       help='Draw the full map-box edges; ivory when no colour is given; use --image-scale box to show the full box')
+    scene.add_argument('--label', action='store_true')
+    turn = scene.add_mutually_exclusive_group()
     turn.add_argument('--turnxz', type=lambda s: angles(s, 'xz'))
     turn.add_argument('--turnxyz', type=lambda s: angles(s, 'xyz'))
-    p.add_argument('--outname')
-    p.add_argument('--outdir', '--out-dir')
+    scene.add_argument('--width', type=positive, help='Override output width for images and movies')
+    scene.add_argument('--height', type=positive, help='Override output height for images and movies')
+    scene.add_argument('--supersample', type=positive, help='Override supersampling factor for images and movies')
+    scene.add_argument('--framing', choices=['auto', 'sphere'], default='auto', help='Fit visible meshes tightly or use Mol* bounding-sphere focus')
+    scene.add_argument('--frame-padding', type=finite, default=0.05, help='Fraction of each edge reserved as framing margin (0 to less than 0.5)')
+
+    image = p.add_argument_group('image configuration')
+    image.add_argument('--image-xyz', action='store_true',
+                       help='Save additional X, Y and Z axis views with --format image or both; independent of --turnxz/--turnxyz')
+    image.add_argument('--image-scale', choices=['box', 'molecule'], default='molecule',
+                       help='Scale images to the full map box or displayed map/model; XYZ views always share one scale')
+    image.add_argument('--image-xyz-suffixes', type=image_suffixes, default=('x', 'y', 'z'), metavar='X,Y,Z',
+                       help='Filename suffixes for the X, Y and Z views, e.g. front,side,top')
+    image.add_argument('--transparent-background', action='store_true', help='Transparent still PNG background (movies remain opaque)')
+
+    movie = p.add_argument_group('movie configuration')
+    movie.add_argument('--quality', choices=PROFILES, default='onscreen', help='Movie quality profile (stills default to 750x750 with 4x supersampling)')
+    movie.add_argument('--movie-format', choices=EXTENSIONS, default='mov')
+    movie.add_argument('--frames', type=positive, help='Override frames per full 360 degree rotation')
+    movie.add_argument('--fps', type=positive, help='Override movie frame rate')
+
+    running = p.add_argument_group('running configuration')
+    running.add_argument('--format', choices=['image', 'movie', 'both'], default='image')
+    running.add_argument('--outname')
+    running.add_argument('--outdir', '--out-dir')
     for flag in ('save-script', 'save-session', 'summary'):
-        group = p.add_mutually_exclusive_group()
+        group = running.add_mutually_exclusive_group()
         group.add_argument('--' + flag, dest=flag.replace('-', '_'), action='store_true')
         group.add_argument('--no-' + flag, dest=flag.replace('-', '_'), action='store_false')
         p.set_defaults(**{flag.replace('-', '_'): True})
-    p.add_argument('--script-only', action='store_true', help='Write replayable JSON scenes without launching Node/Chromium')
-    p.add_argument('--preview', nargs='?', const='chromium', choices=['chromium', 'browser'],
-                   help='Preview without rendering: Chromium by default, or "browser" for your default browser; mouse changes are not saved')
-    p.add_argument('--no-exit', action='store_true', help='Keep an interactive browser open after rendering (requires display)')
-    p.add_argument('--node', default='node', help='Node.js 22+ executable')
-    p.add_argument('--browser', help='Use an installed Chromium/Chrome executable')
-    p.add_argument('--ffmpeg', default='ffmpeg', help='FFmpeg executable, needed only for movies')
-    p.add_argument('--hardware', action='store_true', help='Use available hardware WebGL instead of software SwiftShader')
-    p.add_argument('--no-sandbox', action='store_true', help='Disable Chromium sandbox, only for trusted container environments')
-    p.add_argument('--width', type=positive, help='Override output width')
-    p.add_argument('--height', type=positive, help='Override output height')
-    p.add_argument('--supersample', type=positive, help='Override supersampling factor')
-    p.add_argument('--frames', type=positive, help='Override frames per full 360 degree rotation')
-    p.add_argument('--fps', type=positive, help='Override movie frame rate')
-    p.add_argument('--timeout', type=positive, default=300, help='Scene load timeout in seconds')
-    p.add_argument('--framing', choices=['auto', 'sphere'], default='auto', help='Fit visible meshes tightly or use Mol* bounding-sphere focus')
-    p.add_argument('--frame-padding', type=finite, default=0.05, help='Fraction of each edge reserved as framing margin (0 to less than 0.5)')
+    running.add_argument('--script-only', action='store_true', help='Write replayable JSON scenes without launching Node/Chromium')
+    running.add_argument('--preview', nargs='?', const='chromium', choices=['chromium', 'browser'],
+                         help='Preview without rendering: Chromium by default, or "browser" for your default browser; mouse changes are not saved')
+    running.add_argument('--no-exit', action='store_true', help='Keep an interactive browser open after rendering (requires display)')
+    running.add_argument('--node', default='node', help='Node.js 22+ executable')
+    running.add_argument('--browser', help='Use an installed Chromium/Chrome executable')
+    running.add_argument('--ffmpeg', default='ffmpeg', help='FFmpeg executable, needed only for movies')
+    running.add_argument('--hardware', action='store_true', help='Use available hardware WebGL instead of software SwiftShader')
+    running.add_argument('--no-sandbox', action='store_true', help='Disable Chromium sandbox, only for trusted container environments')
+    running.add_argument('--timeout', type=positive, default=300, help='Scene load timeout in seconds')
     return p
 
 
@@ -210,11 +241,13 @@ def run(args, p):
             p.error('--preview cannot be combined with --script-only')
         mrc = Path(args.mrc).expanduser().resolve(strict=True)
         model = Path(args.model).expanduser().resolve(strict=True) if args.model else None
-        if args.colour == 'chain' and (not model or not args.chain_colours):
-            p.error('--colour chain requires --model and --chain-colours')
-        if args.chain_colours and args.colour != 'chain':
-            p.error('--chain-colours requires --colour chain')
-        chains = chain_colours(args.chain_colours) if args.chain_colours else {}
+        if args.colour_map == 'chain' and (not model or not args.colour_chain):
+            p.error('--colour-map chain requires --model and --colour-chain')
+        if args.colour_chain and args.colour_map != 'chain':
+            p.error('--colour-chain requires --colour-map chain')
+        if not 0 <= args.transparent_map <= 1:
+            p.error('--transparent-map must be between 0 (opaque) and 1 (fully transparent)')
+        chains = chain_colours(args.colour_chain) if args.colour_chain else {}
         if args.zone_radius <= 0:
             p.error('--zone-radius must be positive')
         if not 0 <= args.frame_padding < 0.5:
@@ -232,20 +265,32 @@ def run(args, p):
         if model:
             label += ' | PDB ID: ' + identifier(model)
         outputs = []
+        turns = args.turnxyz or args.turnxz or [['x', -90], ['z', 0]]
+        views = [(kind, '', turns) for kind in ('movie', 'image') if args.format in (kind, 'both')]
+        if args.image_xyz and args.format in ('image', 'both'):
+            # Camera starts on +Z; these rotations view from the positive input axes.
+            views += [('image', 'x', [['y', -90]]),
+                      ('image', 'y', [['x', 90]]),
+                      ('image', 'z', [['x', 0]])]
+        image_scale_turns = [view_turns for kind, _, view_turns in views if kind == 'image']
         # Temporary render recipes still run when --no-save-script is selected.
         with tempfile.TemporaryDirectory(prefix='emdb-molstar-') as temp:
-            for kind in ('movie', 'image'):
-                if args.format not in (kind, 'both'):
-                    continue
+            for kind, axis, view_turns in views:
                 w, h, ss, frames, fps = PROFILES[args.quality] if kind == 'movie' else (750, 750, 4, 1, 25)
                 extension = EXTENSIONS[args.movie_format] if kind == 'movie' else '.png'
-                output = str(base) + '_molstar_' + kind + extension
+                view_name = kind + ('_' + args.image_xyz_suffixes['xyz'.index(axis)] if axis else '')
+                output = str(base) + '_molstar_' + view_name + extension
                 scene = dict(version=1, kind=kind, mrc=str(mrc), model=str(model) if model else None,
-                             output=output, contour=contour, colour=args.colour,
-                             palette=PALETTES.get(args.colour, ['#6495ed']), chainColours=chains,
+                             output=output, contour=contour, colour=args.colour_map,
+                             palette=PALETTES.get(args.colour_map, ['#6495ed']), chainColours=chains,
+                             modelColour=args.colour_model,
                              zoneRadius=args.zone_radius, background=args.background,
-                             transparent=args.transparent and kind == 'image', label=label if args.label else '',
-                             turns=args.turnxyz or args.turnxz or [['x', -90], ['z', 0]],
+                             transparent=args.transparent_background and kind == 'image',
+                             projection=args.projection, mapBoxOutline=args.map_box_outline,
+                             transparentMap=args.transparent_map, label=label if args.label else '',
+                             turns=view_turns,
+                             imageScale=args.image_scale if kind == 'image' else None,
+                             imageScaleTurns=image_scale_turns if kind == 'image' and args.image_xyz else None,
                              width=args.width or w, height=args.height or h,
                              supersample=args.supersample or ss, frames=args.frames or frames,
                              fps=args.fps or fps, movieFormat=args.movie_format,
@@ -253,7 +298,7 @@ def run(args, p):
                              noSandbox=args.no_sandbox, noExit=args.no_exit, timeout=args.timeout,
                              framing=args.framing, framePadding=args.frame_padding)
                 script = Path(output).with_suffix('')
-                recipe = Path(str(script) + '_script.json') if args.save_script else Path(temp) / (kind + '.json')
+                recipe = Path(str(script) + '_script.json') if args.save_script else Path(temp) / (view_name + '.json')
                 recipe.write_text(json.dumps(scene, indent=2) + '\n')
                 if args.save_script:
                     outputs.append('Render scene: ' + str(recipe))
